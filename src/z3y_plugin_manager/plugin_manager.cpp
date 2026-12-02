@@ -92,8 +92,9 @@ namespace z3y {
         if (pimpl_->event_loop_thread_.joinable()) {
             pimpl_->event_loop_thread_.join();
         }
-        // 2. 清理所有插件
-        ClearAllRegistries();
+        // 2. 逻辑关停所有插件（**不物理卸载模块**：KeepLoaded，见 TODO.md P0）。
+        //    宿主若需卸载，必须在销毁本管理器之前显式调用 UnloadAllPlugins()。
+        ShutdownAllRegistries();
     }
 
     /**
@@ -155,7 +156,7 @@ namespace z3y {
         pimpl_->exception_handler_ = std::make_shared<ExceptionCallback>(std::move(handler));
     }
 
-    void PluginManager::ClearAllRegistries() {
+    void PluginManager::ShutdownAllRegistries() {
         // 1. 先 Shutdown 所有单例 (逆序)
         std::vector<PluginPtr<IComponent>> shutdown_list;
         {
@@ -177,7 +178,7 @@ namespace z3y {
             try { instance->Shutdown(); } catch (const std::exception& e) { ReportException(pimpl_.get(), e); } catch (...) { ReportUnknownException(pimpl_.get()); }
         }
 
-        // 2. 清空数据并卸载库
+        // 2. 清空注册表/事件总线（**不卸载模块**：KeepLoaded）
         {
             std::scoped_lock lock(
                 pimpl_->registry_mutex_,
@@ -206,9 +207,25 @@ namespace z3y {
 
             pimpl_->event_trace_hook_ = nullptr;
             pimpl_->exception_handler_ = nullptr;
+            // 注意：这里刻意**不**调用 PlatformSpecificLibraryUnload()。
+        }
+    }
 
-            PlatformSpecificLibraryUnload(); // 调用 FreeLibrary / dlclose
-            pimpl_->loaded_libs_.clear();
+    void PluginManager::ShutdownAll() {
+        // 宿主退出路径：只做逻辑关停，模块保持映射（KeepLoaded）。
+        ShutdownAllRegistries();
+    }
+
+    void PluginManager::ClearAllRegistries() {
+        // 逻辑关停 + 物理卸载（FreeLibrary / dlclose）。
+        // 仅由 UnloadAllPlugins() 与测试路径使用；宿主退出不走这里。
+        ShutdownAllRegistries();
+        {
+            std::scoped_lock lock(pimpl_->registry_mutex_);
+            if (!pimpl_->loaded_libs_.empty()) {
+                PlatformSpecificLibraryUnload(); // 调用 FreeLibrary / dlclose
+                pimpl_->loaded_libs_.clear();
+            }
         }
     }
 

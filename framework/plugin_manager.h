@@ -153,9 +153,22 @@ namespace z3y {
             const std::string& init_func_name = "z3yPluginInit");
 
         /**
-         * @brief 卸载所有插件。安全清理资源的入口。
+         * @brief 卸载所有插件。**含物理 FreeLibrary**，仅供测试/特殊场景。
+         *
+         * @warning 生产宿主退出**不要**调用本方法：in-process 卸载 C++/Qt 模块
+         * 不安全（跨模块 std::function / 虚表 / 静态对象可能仍存活）。宿主退出
+         * 请用 ShutdownAll()。见 third_party/z3y_plugin_framework/TODO.md P0。
          */
         void UnloadAllPlugins();
+
+        /**
+         * @brief [宿主专用] 逻辑关停：逆序 Shutdown 各单例并清空注册表/事件总线，
+         *        **不卸载任何插件模块**（KeepLoaded）。
+         *
+         * @details 退出序列应在关闭数据库/卸载之前调用本方法。之后插件 DLL 仍
+         * 保持映射，任何残留的跨模块回调/静态对象析构都不会踩到"已卸载代码"。
+         */
+        void ShutdownAll();
 
         /** @brief 设置调试用的事件追踪钩子。 */
         void SetEventTraceHook(EventTraceHook hook);
@@ -234,7 +247,8 @@ namespace z3y {
         void PerformGC(EventId event_id);  // 执行 GC
 
         void RollbackRegistrations(const std::vector<ClassId>& clsid_list); // 加载失败回滚
-        void ClearAllRegistries(); // 彻底清理
+        void ClearAllRegistries();      // 彻底清理（逻辑关停 + 物理卸载）
+        void ShutdownAllRegistries();   // 逻辑关停（不卸载模块，KeepLoaded）
 
         // --- 平台抽象层 (PAL) ---
         // 隔离 Windows/Linux API 差异

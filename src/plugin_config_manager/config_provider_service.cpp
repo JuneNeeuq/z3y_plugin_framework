@@ -518,7 +518,12 @@ std::vector<std::string> ConfigProviderService::ApplyBatch(
   }
 
   // 3. 异步落盘
-  if (!batch_callbacks.empty()) {
+  // 【判据必须是"有没有值变化"，不能看 batch_callbacks】
+  // RegisterOnly() 注册的键没有订阅者（设置中心里所有 ui.* 界面偏好都是这种），
+  // 改它们时 callbacks 恒为空；旧实现据此判断"没变化"，于是只改内存、从不写盘，
+  // 重启后回落默认值（历史 bug：每页条数 / 主题 / 字号单独修改后重启丢失）。
+  // audit_events 对每个真正变化的值都会入列，与是否有订阅者无关。
+  if (!audit_events.empty()) {
     AsyncSaveSnapshot();
   }
 

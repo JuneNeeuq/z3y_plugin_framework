@@ -87,7 +87,8 @@ class LoggerImpl : public PluginImpl<LoggerImpl, ILogger> {
 struct SinkConfig {
   std::string type;       // 类型: "stdout_color_sink", "daily_file_sink",
                           // "rotating_file_sink"
-  std::string base_name;  // 路径 (UTF-8 编码)
+  std::string base_name;
+  std::string pattern;  // 路径 (UTF-8 编码)
 
   // [Rotating Sink 参数]
   size_t max_size = 1024 * 1024 * 5;  // 默认 5MB

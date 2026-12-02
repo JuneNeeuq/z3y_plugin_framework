@@ -275,6 +275,7 @@ bool SpdlogProviderService::InitializeService(
       for (auto& [name, sink_conf] : config["sinks"].items()) {
         SinkConfig cfg;
         cfg.type = sink_conf.value("type", "stdout_color_sink");
+        cfg.pattern = sink_conf.value("pattern", "");
         cfg.level = ParseLogLevel(sink_conf.value("level", "info"),
                                   spdlog::level::info);
 
@@ -364,7 +365,8 @@ SpdlogProviderService::GetOrCreateSink_UNLOCKED(const std::string& sink_name) {
   }
 
   new_sink->set_level(config.level);
-  new_sink->set_pattern(format_pattern_);
+  new_sink->set_pattern(config.pattern.empty() ? format_pattern_
+                                               : config.pattern);
   config.instance = new_sink;
   return new_sink;
 }
